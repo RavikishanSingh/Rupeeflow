@@ -5,15 +5,15 @@
 
 <br/><br/>
 
-[![Download APK](https://img.shields.io/badge/⬇%20Download%20APK-34.2%20MB-144231?style=for-the-badge&logo=android&logoColor=white)](https://raw.githubusercontent.com/RavikishanSingh/Rupeeflow/main/apk/RupeeFlow.apk)
+<a href="https://raw.githubusercontent.com/RavikishanSingh/Rupeeflow/main/apk/RupeeFlow.apk"><img src="docs/assets/buttons/btn-nav-download.png" alt="Download APK" height="44" /></a>
 &nbsp;
-[![Features](https://img.shields.io/badge/Features-Bento%20Grid-0E6B46?style=for-the-badge)](#features)
+<a href="#features"><img src="docs/assets/buttons/btn-nav-features.png" alt="Features" height="44" /></a>
 &nbsp;
-[![Screenshots](https://img.shields.io/badge/Screenshots-7%20Screens-2563EB?style=for-the-badge)](#screenshots)
+<a href="#screenshots"><img src="docs/assets/buttons/btn-nav-screens.png" alt="Screenshots" height="44" /></a>
 &nbsp;
-[![Setup](https://img.shields.io/badge/Setup-Checklist-4F46E5?style=for-the-badge)](#setup)
+<a href="#setup"><img src="docs/assets/buttons/btn-nav-setup.png" alt="Setup" height="44" /></a>
 &nbsp;
-[![Architecture](https://img.shields.io/badge/Architecture-Diagram-7C3AED?style=for-the-badge)](#architecture)
+<a href="#architecture"><img src="docs/assets/buttons/btn-nav-arch.png" alt="Architecture" height="44" /></a>
 
 <br/>
 
@@ -24,13 +24,9 @@
 
 <br/>
 
-<a href="https://raw.githubusercontent.com/RavikishanSingh/Rupeeflow/main/apk/RupeeFlow.apk">
-  <img src="https://img.shields.io/badge/⬇%20%20DIRECT%20DOWNLOAD%20RUPEEFLOW.APK-34.2%20MB%20%E2%80%A2%20V1.0%20RELEASE-144231?style=for-the-badge&logo=android&logoColor=white" alt="Direct Download RupeeFlow.apk" height="40" />
-</a>
+<a href="https://raw.githubusercontent.com/RavikishanSingh/Rupeeflow/main/apk/RupeeFlow.apk"><img src="docs/assets/buttons/btn-dl-primary.png" alt="Download RupeeFlow.apk — 34.2 MB, v1.0 Release" height="68" /></a>
 &nbsp;&nbsp;
-<a href="apk/RupeeFlow.apk">
-  <img src="https://img.shields.io/badge/View%20APK%20File-apk%2FRupeeFlow.apk-0E6B46?style=for-the-badge&logo=github&logoColor=white" alt="View apk/RupeeFlow.apk" height="40" />
-</a>
+<a href="apk/RupeeFlow.apk"><img src="docs/assets/buttons/btn-dl-repo.png" alt="View File in Repo — apk/RupeeFlow.apk" height="68" /></a>
 
 <br/><br/>
 
