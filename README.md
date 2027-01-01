@@ -12,7 +12,7 @@ A fast, calm, **100% offline** Android expense tracker &amp; friend repayment le
 
 <br/>
 
-[![Download Android APK](https://img.shields.io/badge/Download%20APK-Android%20(arm64--v8a)-144231?style=for-the-badge&logo=android&logoColor=white)](https://github.com/RavikishanSingh/Rupeeflow/releases/latest)
+[![Download Android APK](https://img.shields.io/badge/Download%20APK-RupeeFlow%20v1.0%20(34.2%20MB)-144231?style=for-the-badge&logo=android&logoColor=white)](https://raw.githubusercontent.com/RavikishanSingh/Rupeeflow/main/apk/RupeeFlow.apk)
 
 ![React Native](https://img.shields.io/badge/React%20Native-0.89.1-144231?style=flat-square&logo=react)
 ![TypeScript](https://img.shields.io/badge/TypeScript-6.0-2563EB?style=flat-square&logo=typescript&logoColor=white)
@@ -27,13 +27,12 @@ A fast, calm, **100% offline** Android expense tracker &amp; friend repayment le
 
 ## Download Android APK
 
-> Standalone offline Android build (`arm64-v8a`, works on modern 64-bit Android phones — Android 10–16, no server or Metro required).
+> Standalone offline **release** build (`arm64-v8a`, `34.2 MB`, Android 10–16 — no server, USB, or Metro required).
 
-1. Open **[GitHub Releases → Latest](https://github.com/RavikishanSingh/Rupeeflow/releases/latest)**.
-2. Download **`RupeeFlow.apk`** (~64 MB debug APK; JS bundle + ML Kit OCR model embedded inside).
-3. On your phone, tap the downloaded APK file.
-4. If prompted, allow **Install unknown apps** for your browser / Files app once, then tap **Install**.
-5. Launch **RupeeFlow** and complete the quick setup below.
+1. Click **[Download RupeeFlow.apk (Direct Download)](https://raw.githubusercontent.com/RavikishanSingh/Rupeeflow/main/apk/RupeeFlow.apk)** *(or browse [`apk/RupeeFlow.apk`](apk/RupeeFlow.apk) in this repo)*.
+2. On your Android phone, tap the downloaded **`RupeeFlow.apk`** file.
+3. If prompted, allow **Install unknown apps** for your browser / Files app once, then tap **Install**.
+4. Launch **RupeeFlow** and complete the quick setup below.
 
 ---
 
@@ -251,7 +250,9 @@ cd R:\android
 subst R: /D
 ```
 
-Output APK: `android/app/build/outputs/apk/debug/app-debug.apk`.
+Output APKs:
+- Release (`34.2 MB`): `android/app/build/outputs/apk/release/app-release.apk` (also published at [`apk/RupeeFlow.apk`](apk/RupeeFlow.apk))
+- Debug: `android/app/build/outputs/apk/debug/app-debug.apk`
 
 ---
 

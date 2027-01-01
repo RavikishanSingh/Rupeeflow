@@ -59,6 +59,7 @@ android/app/src/main/assets/index.android.bundle
 
 # Built APKs / AABs and local databases
 *.apk
+!apk/RupeeFlow.apk
 *.aab
 *.db
 *.db-wal
