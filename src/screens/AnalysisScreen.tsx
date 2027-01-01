@@ -160,6 +160,13 @@ export function AnalysisScreen({
             ? ` • Avg ${formatPaiseToINR(summary.averageTransactionPaise, { showDecimals: 'never' })} each`
             : ''}
         </Text>
+        {(summary.totalReceivedPaise ?? 0) > 0 ? (
+          <View style={[styles.trendPill, { backgroundColor: theme.positiveBg, marginTop: 10, alignSelf: 'flex-start' }]}>
+            <Text style={[styles.trendPillText, { color: theme.positive }]}>
+              Money received (for me): +{formatPaiseToINR(summary.totalReceivedPaise ?? 0)}
+            </Text>
+          </View>
+        ) : null}
       </Card>
 
       {/* 2x2 Breakdown Grid */}

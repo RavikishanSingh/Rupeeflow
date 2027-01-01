@@ -70,8 +70,8 @@ class RupeeFlowNotificationListener : NotificationListenerService() {
 
     if (result.parsed == null) {
       // Only log metadata for payment/messaging apps (never personal chats or OTPs!)
-      if (mapped != null || (isMessagingPkg && result.reason in setOf("no_amount", "not_a_debit"))) {
-        if (result.reason != "not_a_debit") {
+      if (mapped != null || (isMessagingPkg && result.reason in setOf("no_amount", "not_a_payment"))) {
+        if (result.reason != "not_a_payment") {
           recordDiag(pkg, mapped ?: "SMS/Bank", result.reason, null, sbn.postTime)
         }
       }
@@ -82,7 +82,11 @@ class RupeeFlowNotificationListener : NotificationListenerService() {
     recordDiag(
       pkg,
       result.parsed.sourceApp,
-      if (createdId != null) "captured" else "duplicate",
+      if (createdId != null) {
+        if (result.parsed.direction == "income") "captured_received" else "captured"
+      } else {
+        "duplicate"
+      },
       result.parsed.amountPaise,
       sbn.postTime,
     )
@@ -191,6 +195,7 @@ class RupeeFlowNotificationListener : NotificationListenerService() {
           putExtra(PaymentOverlayService.EXTRA_AMOUNT_PAISE, parsed.amountPaise)
           putExtra(PaymentOverlayService.EXTRA_SOURCE_APP, parsed.sourceApp)
           putExtra(PaymentOverlayService.EXTRA_MERCHANT, parsed.merchant ?: "")
+          putExtra(PaymentOverlayService.EXTRA_DIRECTION, parsed.direction)
         }
         runCatching { context.startService(overlayIntent) }
           .onFailure { Log.w(TAG, "Overlay start failed: ${it.message}") }
@@ -205,12 +210,26 @@ class RupeeFlowNotificationListener : NotificationListenerService() {
       val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
       val notifId = txId.hashCode() and 0x7fffffff
 
+      val isIncome = parsed.direction == "income"
       val formattedAmount = RupeeFlowDbHelper.formatPaise(parsed.amountPaise)
       val srcLabel = if (parsed.sourceApp == "other") "UPI / Bank" else parsed.sourceApp
-      val subtitle = if (!parsed.merchant.isNullOrBlank()) {
-        "Paid to ${parsed.merchant} via $srcLabel. Tap to save."
+      val notifTitle = if (isIncome) {
+        "$formattedAmount received — is this for you?"
       } else {
-        "Detected via $srcLabel. Tap to pick who it was for."
+        "Payment $formattedAmount detected — who was it for?"
+      }
+      val subtitle = if (isIncome) {
+        if (!parsed.merchant.isNullOrBlank()) {
+          "From ${parsed.merchant} via $srcLabel. Tap For Me or open to choose."
+        } else {
+          "Received via $srcLabel. Tap For Me or open to choose what it was for."
+        }
+      } else {
+        if (!parsed.merchant.isNullOrBlank()) {
+          "Paid to ${parsed.merchant} via $srcLabel. Tap to save."
+        } else {
+          "Detected via $srcLabel. Tap to pick who it was for."
+        }
       }
 
       val openIntent = Intent(context, MainActivity::class.java).apply {
@@ -237,20 +256,37 @@ class RupeeFlowNotificationListener : NotificationListenerService() {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
       )
 
-      val notif = NotificationCompat.Builder(context, NotificationChannels.CHANNEL_PAYMENT_CAPTURE)
+      val builder = NotificationCompat.Builder(context, NotificationChannels.CHANNEL_PAYMENT_CAPTURE)
         .setSmallIcon(R.mipmap.ic_launcher)
-        .setContentTitle("Payment $formattedAmount detected — who was it for?")
+        .setContentTitle(notifTitle)
         .setContentText(subtitle)
         .setStyle(NotificationCompat.BigTextStyle().bigText(subtitle))
         .setPriority(NotificationCompat.PRIORITY_HIGH)
         .setCategory(NotificationCompat.CATEGORY_MESSAGE)
         .setAutoCancel(true)
         .setContentIntent(openPending)
-        .addAction(0, "Save", openPending)
-        .addAction(0, "Ignore", dismissPending)
-        .build()
 
-      nm.notify(notifId, notif)
+      if (isIncome) {
+        val forMeIntent = Intent(context, DraftActionReceiver::class.java).apply {
+          action = DraftActionReceiver.ACTION_SAVE_FOR_ME
+          putExtra(DraftActionReceiver.EXTRA_TX_ID, txId)
+          putExtra(DraftActionReceiver.EXTRA_NOTIF_ID, notifId)
+        }
+        val forMePending = PendingIntent.getBroadcast(
+          context,
+          notifId + 2,
+          forMeIntent,
+          PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        builder.addAction(0, "For Me", forMePending)
+        builder.addAction(0, "Details", openPending)
+        builder.addAction(0, "Ignore", dismissPending)
+      } else {
+        builder.addAction(0, "Save", openPending)
+        builder.addAction(0, "Ignore", dismissPending)
+      }
+
+      nm.notify(notifId, builder.build())
     }
 
     fun cancelDraftNotification(context: Context, txId: String) {

@@ -723,7 +723,12 @@ export class RupeeFlowRepository {
     ]);
   }
 
-  async recordRefund(originalTxId: string, amountPaise: number, note?: string): Promise<string> {
+  async recordRefund(
+    originalTxId: string,
+    amountPaise: number,
+    note?: string,
+    refundAt?: string,
+  ): Promise<string> {
     const original = await this.getTransactionById(originalTxId);
     if (!original) {
       throw new Error('Original transaction not found.');
@@ -732,6 +737,7 @@ export class RupeeFlowRepository {
       throw new Error('Refund amount must be between ₹1 and the original expense total.');
     }
     const now = new Date().toISOString();
+    const refundAtIso = refundAt ?? now;
     const refundId = generateUuid();
     await this.db.batch([
       {
@@ -749,7 +755,7 @@ export class RupeeFlowRepository {
           original.paymentMethod,
           original.sourceApp,
           original.merchant,
-          now,
+          refundAtIso,
           note ?? 'Linked refund/reversal',
           original.id,
           now,
@@ -834,6 +840,7 @@ export class RupeeFlowRepository {
     externalReference: string | null;
     fingerprint: string;
     eventAtIso: string;
+    direction?: 'expense' | 'income';
   }): Promise<{ created: boolean; transactionId: string | null }> {
     const existing = await this.db.get(
       `SELECT id FROM detected_payment_events WHERE notification_fingerprint = ?`,
@@ -845,9 +852,15 @@ export class RupeeFlowRepository {
     const txId = generateUuid();
     const evtId = generateUuid();
     const now = new Date().toISOString();
-    const purpose = params.merchant
-      ? `Payment to ${params.merchant}`
-      : `${params.sourceApp} payment`;
+    const direction = params.direction ?? 'expense';
+    const purpose =
+      direction === 'income'
+        ? params.merchant
+          ? `Received from ${params.merchant}`
+          : `${params.sourceApp} received`
+        : params.merchant
+          ? `Payment to ${params.merchant}`
+          : `${params.sourceApp} payment`;
 
     await this.db.batch([
       {
@@ -855,11 +868,12 @@ export class RupeeFlowRepository {
               (id, owner_user_id, amount_paise, currency, direction, purpose, payer_type,
                payment_method, source_app, merchant, transaction_at, external_reference,
                detection_status, split_method, idempotency_key, created_at, updated_at)
-              VALUES (?, ?, ?, 'INR', 'expense', ?, 'user', 'UPI', ?, ?, ?, ?, 'detected_draft', 'none', ?, ?, ?)`,
+              VALUES (?, ?, ?, 'INR', ?, ?, 'user', 'UPI', ?, ?, ?, ?, 'detected_draft', 'none', ?, ?, ?)`,
         params: [
           txId,
           this.ownerUserId,
           params.amountPaise,
+          direction,
           purpose,
           params.sourceApp,
           params.merchant,
@@ -1379,6 +1393,7 @@ export class RupeeFlowRepository {
          LEFT JOIN transaction_beneficiaries tb ON tb.transaction_id = t.id
          WHERE t.owner_user_id = ?
            AND t.deleted_at IS NULL
+           AND t.direction = 'expense'
            AND t.detection_status IN ('manual', 'confirmed')
            AND LOWER(COALESCE(t.note, '')) LIKE ?
          ORDER BY t.transaction_at DESC
@@ -1421,6 +1436,7 @@ export class RupeeFlowRepository {
          LEFT JOIN transaction_beneficiaries tb ON tb.transaction_id = t.id
          WHERE t.owner_user_id = ?
            AND t.deleted_at IS NULL
+           AND t.direction = 'expense'
            AND t.detection_status IN ('manual', 'confirmed')
          ORDER BY t.transaction_at DESC
          LIMIT 250`,
@@ -1467,6 +1483,7 @@ export class RupeeFlowRepository {
          INNER JOIN transactions t ON t.id = tb.transaction_id
          WHERE t.owner_user_id = ?
            AND t.deleted_at IS NULL
+           AND t.direction = 'expense'
            AND t.detection_status IN ('manual', 'confirmed')
            AND tb.beneficiary_person_id = ?
            AND t.category_id IS NOT NULL

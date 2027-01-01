@@ -80,13 +80,60 @@ describe('payment notification parser & CSV export', () => {
     expect(parsed?.externalReference).toBe('991122334455');
   });
 
-  test('ignores incoming credits, cashback, OTPs, failed alerts, and collect requests', () => {
+  test('parses received payments as income with sender extracted and keeps outgoing debited-credited as expense', () => {
+    const gpayRec = parsePaymentNotification({
+      packageName: GPAY_PKG,
+      title: 'Received ₹500 from Aarav',
+      text: 'Credited via UPI',
+      eventAtMs: 1700000000000,
+    });
+    expect(gpayRec?.direction).toBe('income');
+    expect(gpayRec?.amountPaise).toBe(50000);
+    expect(gpayRec?.merchant).toBe('Aarav');
+
+    const paidYou = parsePaymentNotification({
+      packageName: GPAY_PKG,
+      title: 'Google Pay',
+      text: 'Rahul paid you ₹750.50',
+      eventAtMs: 1700000000000,
+    });
+    expect(paidYou?.direction).toBe('income');
+    expect(paidYou?.amountPaise).toBe(75050);
+    expect(paidYou?.merchant).toBe('Rahul');
+
+    const sbiCredit = parsePaymentNotification({
+      packageName: 'com.google.android.apps.messaging',
+      title: 'VM-SBIUPI-S',
+      text: 'Dear UPI user A/C X1234 credited by 1500.00 on date 01Jan27 trf from MOM Refno 701234567890.',
+      eventAtMs: 1700000000000,
+      allowUnknownSource: true,
+    });
+    expect(sbiCredit?.direction).toBe('income');
+    expect(sbiCredit?.amountPaise).toBe(150000);
+    expect(sbiCredit?.merchant).toBe('MOM');
+    expect(sbiCredit?.externalReference).toBe('701234567890');
+
+    // Outgoing bank SMS phrasing containing both "debited" and "credited to RAHUL" must stay expense!
+    const debitWithCreditedTo = parsePaymentNotification({
+      packageName: 'com.google.android.apps.messaging',
+      title: 'AD-HDFCBK',
+      text: 'Your A/C X1234 is debited by Rs.500 and credited to RAHUL SHARMA. Ref 801234567890',
+      eventAtMs: 1700000000000,
+      allowUnknownSource: true,
+    });
+    expect(debitWithCreditedTo?.direction).toBe('expense');
+    expect(debitWithCreditedTo?.amountPaise).toBe(50000);
+    expect(debitWithCreditedTo?.merchant).toBe('RAHUL SHARMA');
+  });
+
+  test('ignores cashback, rewards, OTPs, failed alerts, collect requests, and credit limit alerts', () => {
     const base = { packageName: GPAY_PKG, eventAtMs: 1700000000000 };
-    expect(parsePaymentNotification({ ...base, title: 'Received ₹500 from Aarav', text: 'Credited via UPI' })).toBeNull();
     expect(parsePaymentNotification({ ...base, title: 'You got a scratch card!', text: 'Paid ₹10 cashback offer' })).toBeNull();
+    expect(parsePaymentNotification({ ...base, title: 'Cashback ₹15', text: '₹15 cashback credited to your account' })).toBeNull();
     expect(parsePaymentNotification({ ...base, title: 'Payment failed', text: 'Paid ₹250 declined' })).toBeNull();
     expect(parsePaymentNotification({ ...base, title: 'OTP 123456', text: 'Your verification code for ₹100' })).toBeNull();
     expect(parsePaymentNotification({ ...base, title: 'Collect request', text: 'Riya requested ₹300' })).toBeNull();
+    expect(parsePaymentNotification({ ...base, title: 'Credit limit', text: 'Pre-approved limit ₹50,000' })).toBeNull();
   });
 
   test('ignores unknown packages unless bank alert fallback is enabled', () => {

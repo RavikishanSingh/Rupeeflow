@@ -61,6 +61,7 @@ interface CaptureSheetModalProps {
     upiId?: string | null;
   }) => Promise<SmartHintResult>;
   onScanReceipt?: () => Promise<void>;
+  onOpenFriendsRepayment?: (personId?: string) => void;
 }
 
 const SOURCE_CHIPS: Array<{
@@ -90,6 +91,17 @@ const QUICK_PRESETS: Array<{ label: string; categoryId: string; icon: string }> 
   { label: 'Medicines', categoryId: 'cat-health', icon: 'heart' },
   { label: 'Bills', categoryId: 'cat-bills', icon: 'bolt' },
   { label: 'Shopping', categoryId: 'cat-shopping', icon: 'bag' },
+];
+
+const INCOME_PRESETS: Array<{ label: string; categoryId: string; icon: string }> = [
+  { label: 'For me', categoryId: 'cat-other', icon: 'heart' },
+  { label: 'Salary', categoryId: 'cat-other', icon: 'wallet' },
+  { label: 'Refund', categoryId: 'cat-other', icon: 'repeat' },
+  { label: 'Cashback', categoryId: 'cat-gifts', icon: 'gift' },
+  { label: 'Pocket money', categoryId: 'cat-household', icon: 'home' },
+  { label: 'Gift', categoryId: 'cat-gifts', icon: 'gift' },
+  { label: 'Friend return', categoryId: 'cat-transfers', icon: 'users' },
+  { label: 'Self transfer', categoryId: 'cat-transfers', icon: 'repeat' },
 ];
 
 function sourceKeyFromApp(sourceApp: SourceApp, paymentMethod?: PaymentMethod): string {
@@ -128,10 +140,12 @@ export function CaptureSheetModal({
   onCheckDuplicateRef,
   onLookupSmartHint,
   onScanReceipt,
+  onOpenFriendsRepayment,
 }: CaptureSheetModalProps) {
   const theme = useTheme();
   const isDraft = editingTransaction?.detectionStatus === 'detected_draft';
 
+  const [txDirection, setTxDirection] = useState<'expense' | 'income' | 'refund'>('expense');
   const [amountInput, setAmountInput] = useState('');
   const [purpose, setPurpose] = useState('');
   const [sourceKey, setSourceKey] = useState('gpay');
@@ -176,13 +190,19 @@ export function CaptureSheetModal({
     userPickedCategoryRef.current = false;
 
     if (editingTransaction) {
+      const editDir = editingTransaction.direction;
+      setTxDirection(editDir);
       setAmountInput(formatPaiseToInput(editingTransaction.amountPaise));
       const draftPurpose =
         isDraft && editingTransaction.merchant
-          ? editingTransaction.merchant
+          ? editDir === 'income'
+            ? ''
+            : editingTransaction.merchant
           : editingTransaction.purpose;
       setPurpose(draftPurpose);
-      setCategoryId(editingTransaction.categoryId ?? 'cat-food');
+      setCategoryId(
+        editingTransaction.categoryId ?? (editDir === 'income' ? 'cat-other' : 'cat-food'),
+      );
       setNote(editingTransaction.note ?? '');
       setShowMore(Boolean(editingTransaction.note));
       setSourceKey(sourceKeyFromApp(editingTransaction.sourceApp, editingTransaction.paymentMethod));
@@ -196,19 +216,35 @@ export function CaptureSheetModal({
       if (firstPerson && firstPerson.beneficiaryPersonId) {
         setWhoMode('friend');
         setSelectedPersonId(firstPerson.beneficiaryPersonId);
-        setNeedsRepayment(firstPerson.repayableAmountPaise > 0);
+        setNeedsRepayment(editDir === 'income' ? false : firstPerson.repayableAmountPaise > 0);
       } else if (firstGroup) {
         setWhoMode(firstGroup.beneficiaryGroupId === 'grp-family' ? 'family' : 'home');
         setSelectedPersonId(null);
         setNeedsRepayment(false);
+      } else if (isDraft && editDir === 'income' && editingTransaction.merchant) {
+        const lowerMerchant = editingTransaction.merchant.toLowerCase();
+        const match = peopleRef.current.find(p => {
+          const dn = p.displayName.toLowerCase();
+          const first = dn.split(/\s+/)[0];
+          return lowerMerchant.includes(dn) || (first.length >= 3 && lowerMerchant.includes(first));
+        });
+        if (match) {
+          setWhoMode('friend');
+          setSelectedPersonId(match.id);
+        } else {
+          // Default received drafts to "Myself" (For me) — 1-tap save!
+          setWhoMode('me');
+          setSelectedPersonId(null);
+        }
+        setNeedsRepayment(false);
       } else {
         setWhoMode('me');
         setSelectedPersonId(null);
-        setNeedsRepayment(true);
+        setNeedsRepayment(editDir !== 'income');
       }
 
-      // Auto-categorize detected notification drafts using past history + shop keywords!
-      if (isDraft && smartHintRef.current) {
+      // Auto-categorize detected expense drafts using past history + shop keywords!
+      if (isDraft && editDir === 'expense' && smartHintRef.current) {
         smartHintRef.current({
           merchant: editingTransaction.merchant,
           purpose: draftPurpose,
@@ -228,6 +264,8 @@ export function CaptureSheetModal({
         });
       }
     } else if (sharedReceipt) {
+      const isReceivedReceipt = sharedReceipt.paymentStatus === 'received';
+      setTxDirection(isReceivedReceipt ? 'income' : 'expense');
       setAmountInput(
         sharedReceipt.amountPaise && sharedReceipt.amountPaise > 0
           ? formatPaiseToInput(sharedReceipt.amountPaise)
@@ -237,17 +275,21 @@ export function CaptureSheetModal({
       const isPersonReceipt = Boolean(sharedReceipt.isLikelyPerson) && !isShopVpa;
       const initialPurpose =
         sharedReceipt.extractedNote ??
-        (isPersonReceipt ? '' : sharedReceipt.purpose ?? sharedReceipt.merchant ?? '');
+        (isReceivedReceipt || isPersonReceipt
+          ? ''
+          : sharedReceipt.purpose ?? sharedReceipt.merchant ?? '');
       setPurpose(initialPurpose);
       setSourceKey(sourceKeyFromApp(sharedReceipt.sourceApp));
-      const initialCat = sharedReceipt.suggestedCategoryId ?? 'cat-other';
+      const initialCat = isReceivedReceipt
+        ? 'cat-other'
+        : sharedReceipt.suggestedCategoryId ?? 'cat-other';
       setCategoryId(initialCat);
-      if (sharedReceipt.suggestedCategoryId) {
+      if (!isReceivedReceipt && sharedReceipt.suggestedCategoryId) {
         setRememberedNote('Auto from receipt');
       }
-      setWhoMode(isPersonReceipt ? 'friend' : 'me');
+      setWhoMode(isReceivedReceipt ? 'me' : isPersonReceipt ? 'friend' : 'me');
       setSelectedPersonId(null);
-      setNeedsRepayment(true);
+      setNeedsRepayment(!isReceivedReceipt);
 
       const noteParts: string[] = [];
       if (sharedReceipt.upiId) noteParts.push(`UPI: ${sharedReceipt.upiId}`);
@@ -266,7 +308,10 @@ export function CaptureSheetModal({
         if (match) {
           matchedPersonId = match.id;
           setSelectedPersonId(match.id);
-        } else if (isPersonReceipt) {
+          if (isReceivedReceipt) {
+            setWhoMode('friend');
+          }
+        } else if (isPersonReceipt && !isReceivedReceipt) {
           // One-tap flow: prefill name so tapping Save auto-creates friend + logs payment!
           setNewFriendName(sharedReceipt.merchant);
           setShowNewFriend(true);
@@ -282,8 +327,8 @@ export function CaptureSheetModal({
         });
       }
 
-      // Multi-layer smart category / beneficiary memory (UPI ID -> shop history -> friend -> brand/custom)
-      if (smartHintRef.current) {
+      // Multi-layer smart category / beneficiary memory for outgoing expenses
+      if (!isReceivedReceipt && smartHintRef.current) {
         smartHintRef.current({
           personId: matchedPersonId,
           merchant: sharedReceipt.merchant,
@@ -310,6 +355,7 @@ export function CaptureSheetModal({
         });
       }
     } else {
+      setTxDirection('expense');
       setAmountInput('');
       setPurpose('');
       setSourceKey('gpay');
@@ -326,9 +372,14 @@ export function CaptureSheetModal({
     };
   }, [visible, editingTransaction, sharedReceipt, isDraft]);
 
-  // Live auto-category detection as user types in "What was it for?" (manual entry & drafts)
+  // Live auto-category detection as user types in "What was it for?" (outgoing expenses & drafts)
   useEffect(() => {
-    if (!visible || (editingTransaction && !isDraft) || userPickedCategoryRef.current) {
+    if (
+      !visible ||
+      txDirection === 'income' ||
+      (editingTransaction && !isDraft) ||
+      userPickedCategoryRef.current
+    ) {
       return;
     }
     const clean = purpose.trim();
@@ -370,8 +421,9 @@ export function CaptureSheetModal({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [visible, purpose, note, editingTransaction, isDraft, sharedReceipt]);
+  }, [visible, txDirection, purpose, note, editingTransaction, isDraft, sharedReceipt]);
 
+  const isIncome = txDirection === 'income';
   const amountPaise = useMemo(() => parseRupeesToPaise(amountInput) ?? 0, [amountInput]);
   const selectedPerson = people.find(p => p.id === selectedPersonId) ?? null;
   const activeSource = SOURCE_CHIPS.find(s => s.key === sourceKey) ?? SOURCE_CHIPS[0];
@@ -383,8 +435,8 @@ export function CaptureSheetModal({
     setNewFriendName('');
     setShowNewFriend(false);
     setErrorMsg(null);
-    // Apply remembered category for this friend if user hasn't manually picked one
-    if (!editingTransaction && !userPickedCategoryRef.current && onLookupSmartHint) {
+    // Apply remembered category for this friend if user hasn't manually picked one (expenses only)
+    if (!isIncome && !editingTransaction && !userPickedCategoryRef.current && onLookupSmartHint) {
       const hint = await onLookupSmartHint({ personId: person.id });
       if (hint.categoryId) {
         setCategoryId(hint.categoryId);
@@ -403,7 +455,7 @@ export function CaptureSheetModal({
       const created = await onCreatePerson(clean, 'friend');
       setSelectedPersonId(created.id);
       setWhoMode('friend');
-      setNeedsRepayment(true);
+      setNeedsRepayment(!isIncome);
       setNewFriendName('');
       setShowNewFriend(false);
       setErrorMsg(null);
@@ -446,15 +498,26 @@ export function CaptureSheetModal({
     }
 
     const catName = categories.find(c => c.id === categoryId)?.name ?? 'Expense';
+    const rawMerchant = editingTransaction?.merchant ?? sharedReceipt?.merchant ?? null;
     const finalPurpose =
       purpose.trim() ||
-      (whoMode === 'friend' && resolvedPersonName
-        ? `Paid for ${resolvedPersonName}`
-        : whoMode === 'home'
-          ? `Home • ${catName}`
-          : whoMode === 'family'
-            ? `Family • ${catName}`
-            : catName);
+      (isIncome
+        ? whoMode === 'friend' && resolvedPersonName
+          ? `Received from ${resolvedPersonName}`
+          : whoMode === 'home'
+            ? 'Received for Home'
+            : whoMode === 'family'
+              ? 'Received from Family'
+              : rawMerchant
+                ? `Received from ${rawMerchant}`
+                : 'Received for me'
+        : whoMode === 'friend' && resolvedPersonName
+          ? `Paid for ${resolvedPersonName}`
+          : whoMode === 'home'
+            ? `Home • ${catName}`
+            : whoMode === 'family'
+              ? `Family • ${catName}`
+              : catName);
 
     let participant: SplitParticipantInput;
     let expectRepayment = false;
@@ -491,7 +554,7 @@ export function CaptureSheetModal({
         groupId: null,
         label: resolvedPersonName || 'Friend',
       };
-      expectRepayment = needsRepayment;
+      expectRepayment = !isIncome && needsRepayment;
     }
 
     const baseDate = editingTransaction
@@ -504,7 +567,7 @@ export function CaptureSheetModal({
     }
 
     const dueDate =
-      expectRepayment && dueInDays !== null
+      !isIncome && expectRepayment && dueInDays !== null
         ? new Date(Date.now() + dueInDays * 86400 * 1000).toISOString()
         : null;
 
@@ -514,14 +577,14 @@ export function CaptureSheetModal({
       await onSave({
         id: editingTransaction?.id,
         amountPaise,
-        direction: editingTransaction?.direction ?? 'expense',
+        direction: editingTransaction?.direction === 'refund' ? 'refund' : txDirection,
         categoryId,
         purpose: finalPurpose,
         payerType: 'user',
         payerPersonId: null,
         paymentMethod: activeSource.method,
         sourceApp: activeSource.sourceApp,
-        merchant: editingTransaction?.merchant ?? sharedReceipt?.merchant ?? null,
+        merchant: rawMerchant,
         transactionAt: baseDate.toISOString(),
         note: note.trim() || null,
         externalReference:
@@ -547,15 +610,23 @@ export function CaptureSheetModal({
     ? 'Saving...'
     : duplicateTx
       ? 'Save duplicate anyway'
-      : isDraft
-        ? 'Confirm & Save'
-        : whoMode === 'friend' && needsRepayment && effectiveFriendLabel && amountPaise > 0
-          ? !selectedPerson && pendingNewFriendName
-            ? `Save • Add ${pendingNewFriendName} (${formatPaiseToINR(amountPaise)})`
-            : `Save • ${effectiveFriendLabel} owes ${formatPaiseToINR(amountPaise)}`
-          : amountPaise > 0
-            ? `Save ${formatPaiseToINR(amountPaise)}`
-            : 'Save payment';
+      : isIncome
+        ? isDraft
+          ? `Save received (+${formatPaiseToINR(amountPaise)})`
+          : whoMode === 'friend' && effectiveFriendLabel && amountPaise > 0
+            ? `Save +${formatPaiseToINR(amountPaise)} from ${effectiveFriendLabel}`
+            : amountPaise > 0
+              ? `Save • For me (+${formatPaiseToINR(amountPaise)})`
+              : 'Save received money'
+        : isDraft
+          ? 'Confirm & Save'
+          : whoMode === 'friend' && needsRepayment && effectiveFriendLabel && amountPaise > 0
+            ? !selectedPerson && pendingNewFriendName
+              ? `Save • Add ${pendingNewFriendName} (${formatPaiseToINR(amountPaise)})`
+              : `Save • ${effectiveFriendLabel} owes ${formatPaiseToINR(amountPaise)}`
+            : amountPaise > 0
+              ? `Save ${formatPaiseToINR(amountPaise)}`
+              : 'Save payment';
 
   const receiptStatusWarning =
     sharedReceipt?.paymentStatus === 'failed'
@@ -572,39 +643,44 @@ export function CaptureSheetModal({
             bg: theme.warningBg,
             fg: theme.warning,
           }
-        : sharedReceipt?.paymentStatus === 'received'
-          ? {
-              title: 'This looks like money received',
-              body: 'Check if a friend repaid you — you can tap Got Paid on the Friends tab instead.',
-              bg: theme.infoBg,
-              fg: theme.info,
-            }
-          : null;
+        : null;
+
+  const activePresets = isIncome ? INCOME_PRESETS : QUICK_PRESETS;
+  const modalTitle = isDraft
+    ? isIncome
+      ? `${formatPaiseToINR(editingTransaction?.amountPaise ?? 0)} received`
+      : `${formatPaiseToINR(editingTransaction?.amountPaise ?? 0)} detected`
+    : sharedReceipt
+      ? `${isIncome ? 'Received' : 'From'} ${sharedReceipt.sourceApp === 'other' ? 'UPI' : sharedReceipt.sourceApp}${isIncome ? '' : ' receipt'}`
+      : editingTransaction
+        ? isIncome
+          ? 'Edit received money'
+          : 'Edit payment'
+        : isIncome
+          ? 'Add received money'
+          : 'Add payment';
+  const modalSubtitle = isDraft
+    ? isIncome
+      ? `From ${editingTransaction?.sourceApp} — keep for yourself or pick who sent it`
+      : `From ${editingTransaction?.sourceApp} — pick who it was for`
+    : sharedReceipt
+      ? sharedReceipt.amountPaise
+        ? isIncome
+          ? 'Detected as received — save for you or pick sender'
+          : sharedReceipt.fromOcr
+            ? 'Read offline — verify & tap Save'
+            : 'Filled from shared receipt — tap Save'
+        : 'Couldn’t read amount — please type it below'
+      : isIncome
+        ? 'Not counted in spending — saved cleanly under money received'
+        : 'Takes 3 seconds — or scan a screenshot';
 
   return (
     <BottomSheetModal
       visible={visible}
       onClose={onClose}
-      title={
-        isDraft
-          ? `${formatPaiseToINR(editingTransaction?.amountPaise ?? 0)} detected`
-          : sharedReceipt
-            ? `From ${sharedReceipt.sourceApp === 'other' ? 'UPI' : sharedReceipt.sourceApp} receipt`
-            : editingTransaction
-              ? 'Edit payment'
-              : 'Add payment'
-      }
-      subtitle={
-        isDraft
-          ? `From ${editingTransaction?.sourceApp} — pick who it was for`
-          : sharedReceipt
-            ? sharedReceipt.amountPaise
-              ? sharedReceipt.fromOcr
-                ? 'Read offline — verify & tap Save'
-                : 'Filled from shared receipt — tap Save'
-              : 'Couldn’t read amount — please type it below'
-            : 'Takes 3 seconds — or scan a screenshot'
-      }
+      title={modalTitle}
+      subtitle={modalSubtitle}
       footer={
         <View style={styles.footerWrap}>
           {errorMsg ? (
@@ -638,6 +714,88 @@ export function CaptureSheetModal({
           </View>
         </View>
       }>
+      {/* Paid vs Received Mode Switcher */}
+      {txDirection !== 'refund' ? (
+        <View
+          style={[
+            styles.modeToggle,
+            { backgroundColor: theme.glassFill, borderColor: theme.glassBorder },
+          ]}>
+          <GlassPressable
+            scaleTo={0.96}
+            onPress={() => {
+              setTxDirection('expense');
+              setNeedsRepayment(whoMode === 'friend');
+              if (!userPickedCategoryRef.current && categoryId === 'cat-other') {
+                setCategoryId('cat-food');
+              }
+            }}
+            style={[
+              styles.modeBtn,
+              !isIncome && { backgroundColor: theme.primary },
+            ]}>
+            <Icon
+              name="wallet"
+              size={14}
+              color={!isIncome ? theme.primaryText : theme.textSecondary}
+            />
+            <Text
+              style={[
+                styles.modeBtnText,
+                { color: !isIncome ? theme.primaryText : theme.textSecondary },
+              ]}>
+              Paid (Spent)
+            </Text>
+          </GlassPressable>
+          <GlassPressable
+            scaleTo={0.96}
+            onPress={() => {
+              setTxDirection('income');
+              setNeedsRepayment(false);
+              setDueInDays(null);
+              if (!userPickedCategoryRef.current && categoryId === 'cat-food') {
+                setCategoryId('cat-other');
+              }
+            }}
+            style={[
+              styles.modeBtn,
+              isIncome && { backgroundColor: theme.positive },
+            ]}>
+            <Icon
+              name="check-circle"
+              size={14}
+              color={isIncome ? '#FFFFFF' : theme.textSecondary}
+            />
+            <Text
+              style={[
+                styles.modeBtnText,
+                { color: isIncome ? '#FFFFFF' : theme.textSecondary },
+              ]}>
+              Received (For Me)
+            </Text>
+          </GlassPressable>
+        </View>
+      ) : null}
+
+      {/* Positive banner when in Received mode */}
+      {isIncome ? (
+        <View
+          style={[
+            styles.statusBanner,
+            { backgroundColor: theme.positiveBg, borderColor: theme.positive + '44' },
+          ]}>
+          <Icon name="check-circle" size={16} color={theme.positive} />
+          <View style={styles.flex1}>
+            <Text style={[styles.statusTitle, { color: theme.positive }]}>
+              Money received — won’t add to spending
+            </Text>
+            <Text style={[styles.statusBody, { color: theme.text }]}>
+              Keep Myself selected if this money is for you, or pick who sent it below.
+            </Text>
+          </View>
+        </View>
+      ) : null}
+
       {/* Duplicate UPI Ref ID Warning */}
       {duplicateTx ? (
         <View
@@ -696,7 +854,7 @@ export function CaptureSheetModal({
           </View>
           {sharedReceipt.merchant ? (
             <Text style={[styles.receiptMetaLine, { color: theme.text }]}>
-              Paid to: {sharedReceipt.merchant}
+              {isIncome ? 'From' : 'Paid to'}: {sharedReceipt.merchant}
             </Text>
           ) : null}
           {sharedReceipt.transactionAtIso ? (
@@ -765,14 +923,14 @@ export function CaptureSheetModal({
         </ScrollView>
       </View>
 
-      {/* Who was this for? */}
+      {/* Who was this for? / Who sent this? */}
       <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>
-        Who was this for?
+        {isIncome ? 'Who sent this? (Keep Myself if for you)' : 'Who was this for?'}
       </Text>
       <View style={styles.whoGrid}>
         {(
           [
-            { key: 'me', label: 'Myself', icon: 'heart' },
+            { key: 'me', label: isIncome ? 'Myself' : 'Myself', icon: 'heart' },
             { key: 'home', label: 'Home', icon: 'home' },
             { key: 'family', label: 'Family', icon: 'users' },
             { key: 'friend', label: 'Friend', icon: 'wallet' },
@@ -786,7 +944,7 @@ export function CaptureSheetModal({
               onPress={() => {
                 setWhoMode(opt.key);
                 if (opt.key === 'friend') {
-                  setNeedsRepayment(true);
+                  setNeedsRepayment(!isIncome);
                   if (!selectedPersonId && people.length === 1) {
                     setSelectedPersonId(people[0].id);
                   }
@@ -879,32 +1037,61 @@ export function CaptureSheetModal({
             </View>
           ) : null}
 
-          <View style={[styles.repayRow, { borderTopColor: theme.border }]}>
-            <View style={styles.flex1}>
-              <Text style={[styles.repayTitle, { color: theme.text }]}>
-                They need to pay me back
-              </Text>
-              <Text style={[styles.repaySub, { color: theme.textMuted }]}>
-                Keep ON so it appears in your Friends list
-              </Text>
+          {!isIncome ? (
+            <View style={[styles.repayRow, { borderTopColor: theme.border }]}>
+              <View style={styles.flex1}>
+                <Text style={[styles.repayTitle, { color: theme.text }]}>
+                  They need to pay me back
+                </Text>
+                <Text style={[styles.repaySub, { color: theme.textMuted }]}>
+                  Keep ON so it appears in your Friends list
+                </Text>
+              </View>
+              <Switch
+                value={needsRepayment}
+                onValueChange={setNeedsRepayment}
+                trackColor={{ true: theme.primaryMid, false: theme.borderStrong }}
+              />
             </View>
-            <Switch
-              value={needsRepayment}
-              onValueChange={setNeedsRepayment}
-              trackColor={{ true: theme.primaryMid, false: theme.borderStrong }}
-            />
-          </View>
+          ) : (
+            <View style={[styles.repayRow, { borderTopColor: theme.border }]}>
+              <View style={styles.flex1}>
+                <Text style={[styles.repayTitle, { color: theme.positive }]}>
+                  Saved as received (no debt added)
+                </Text>
+                <Text style={[styles.repaySub, { color: theme.textMuted }]}>
+                  If they’re paying back an expense you paid, mark it in Friends → Got Paid.
+                </Text>
+                {onOpenFriendsRepayment && selectedPersonId ? (
+                  <TouchableOpacity
+                    onPress={() => {
+                      onClose();
+                      onOpenFriendsRepayment(selectedPersonId);
+                    }}
+                    style={styles.friendsJumpBtn}>
+                    <Text style={[styles.friendsJumpText, { color: theme.primary }]}>
+                      Mark as Got Paid in Friends →
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+            </View>
+          )}
         </View>
       ) : null}
 
       {/* What was it for? */}
       <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>
-        What was it for?
+        {isIncome ? 'What is this money for?' : 'What was it for?'}
       </Text>
       <TextInput
         value={purpose}
         onChangeText={setPurpose}
-        placeholder="e.g. Lunch, Cab, Medicines (optional)"
+        placeholder={
+          isIncome
+            ? 'e.g. For me, Salary, Refund, Gift (optional)'
+            : 'e.g. Lunch, Cab, Medicines (optional)'
+        }
         placeholderTextColor={theme.textMuted}
         style={[
           styles.input,
@@ -915,7 +1102,7 @@ export function CaptureSheetModal({
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={[styles.chipRow, styles.presetRow]}>
-        {QUICK_PRESETS.map(p => (
+        {activePresets.map(p => (
           <Chip
             key={p.label}
             label={p.label}
@@ -925,6 +1112,10 @@ export function CaptureSheetModal({
               userPickedCategoryRef.current = true;
               setPurpose(p.label);
               setCategoryId(p.categoryId);
+              if (p.label === 'For me' && isIncome) {
+                setWhoMode('me');
+                setSelectedPersonId(null);
+              }
               setRememberedNote(null);
             }}
           />
@@ -999,7 +1190,7 @@ export function CaptureSheetModal({
             </>
           ) : null}
 
-          {whoMode === 'friend' && needsRepayment ? (
+          {!isIncome && whoMode === 'friend' && needsRepayment ? (
             <>
               <Text style={[styles.miniLabel, { color: theme.textSecondary }]}>
                 Remind me to collect in
@@ -1051,6 +1242,36 @@ const styles = StyleSheet.create({
     paddingHorizontal: 13,
     paddingVertical: 11,
     marginBottom: 10,
+  },
+  modeToggle: {
+    flexDirection: 'row',
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 4,
+    gap: 4,
+    marginBottom: 10,
+  },
+  modeBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    minHeight: 40,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+  },
+  modeBtnText: {
+    fontSize: 12.5,
+    fontWeight: '800',
+  },
+  friendsJumpBtn: {
+    marginTop: 8,
+    alignSelf: 'flex-start',
+  },
+  friendsJumpText: {
+    fontSize: 12.5,
+    fontWeight: '800',
   },
   statusTitle: {
     fontSize: 13,

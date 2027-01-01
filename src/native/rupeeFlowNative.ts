@@ -20,6 +20,7 @@ export interface SimulationResult {
   parsed: boolean;
   created: boolean;
   sourceApp?: string;
+  direction?: 'expense' | 'income';
   amountPaise?: number;
   merchant?: string | null;
   transactionId?: string | null;

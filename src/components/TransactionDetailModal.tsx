@@ -33,11 +33,17 @@ export function TransactionDetailModal({
 
   const isDraft = transaction.detectionStatus === 'detected_draft';
   const isRefund = transaction.direction === 'refund';
+  const isIncome = transaction.direction === 'income';
   const openRecs = linkedReceivables.filter(
     r => r.direction === 'owed_to_me' && r.outstandingAmountPaise > 0,
   );
-  const forNames =
-    (transaction.beneficiaries ?? []).map(b => b.beneficiaryName ?? 'Me').join(', ') || 'Me';
+  const forNames = isIncome
+    ? (transaction.beneficiaries?.[0]?.beneficiaryType === 'person'
+        ? `Received from ${transaction.beneficiaries[0].beneficiaryName}`
+        : transaction.beneficiaries?.[0]?.beneficiaryType === 'group'
+          ? `Received • ${transaction.beneficiaries[0].beneficiaryName}`
+          : 'Money received • For me')
+    : (transaction.beneficiaries ?? []).map(b => b.beneficiaryName ?? 'Me').join(', ') || 'Me';
 
   return (
     <BottomSheetModal
@@ -114,14 +120,19 @@ export function TransactionDetailModal({
         <Text
           style={[
             styles.amount,
-            { color: isRefund ? theme.positive : theme.text },
+            { color: isRefund || isIncome ? theme.positive : theme.text },
           ]}>
-          {isRefund ? '+' : ''}
+          {isRefund || isIncome ? '+' : ''}
           {formatPaiseToINR(transaction.amountPaise)}
         </Text>
 
         <View style={styles.badgeRow}>
           <SourceBadge source={transaction.sourceApp} />
+          {isIncome ? (
+            <View style={[styles.pill, { backgroundColor: theme.positiveBg }]}>
+              <Text style={[styles.pillText, { color: theme.positive }]}>Received</Text>
+            </View>
+          ) : null}
           <View style={[styles.pill, { backgroundColor: theme.surfaceAlt }]}>
             <Text style={[styles.pillText, { color: theme.textSecondary }]}>
               {transaction.categoryName ?? 'Uncategorized'}
@@ -137,18 +148,24 @@ export function TransactionDetailModal({
         <View style={[styles.divider, { backgroundColor: theme.border }]} />
 
         <View style={styles.infoRow}>
-          <Text style={[styles.infoLabel, { color: theme.textMuted }]}>For</Text>
+          <Text style={[styles.infoLabel, { color: theme.textMuted }]}>
+            {isIncome ? 'Saved as' : 'For'}
+          </Text>
           <Text style={[styles.infoVal, { color: theme.text }]}>{forNames}</Text>
         </View>
         <View style={styles.infoRow}>
-          <Text style={[styles.infoLabel, { color: theme.textMuted }]}>Paid via</Text>
+          <Text style={[styles.infoLabel, { color: theme.textMuted }]}>
+            {isIncome ? 'Received via' : 'Paid via'}
+          </Text>
           <Text style={[styles.infoVal, { color: theme.text }]}>
             {transaction.sourceApp === 'manual' ? transaction.paymentMethod : transaction.sourceApp}
           </Text>
         </View>
         {transaction.merchant ? (
           <View style={styles.infoRow}>
-            <Text style={[styles.infoLabel, { color: theme.textMuted }]}>Merchant</Text>
+            <Text style={[styles.infoLabel, { color: theme.textMuted }]}>
+              {isIncome ? 'From' : 'Merchant'}
+            </Text>
             <Text style={[styles.infoVal, { color: theme.text }]}>{transaction.merchant}</Text>
           </View>
         ) : null}

@@ -115,6 +115,14 @@ describe('weekly, monthly, yearly, and all-time analysis', () => {
       detectionStatus: 'detected_draft',
       transactionAt: new Date(2026, 11, 31, 9, 0).toISOString(),
     }),
+    // Received money / income (must be excluded from spent, included in totalReceivedPaise)
+    makeTx({
+      id: 't7',
+      amountPaise: 250000,
+      direction: 'income',
+      purpose: 'Received for me',
+      transactionAt: new Date(2026, 11, 31, 10, 0).toISOString(),
+    }),
   ];
 
   const recs: Receivable[] = [
@@ -158,6 +166,7 @@ describe('weekly, monthly, yearly, and all-time analysis', () => {
       repayments: reps,
     });
     expect(res.totalSpentPaise).toBe(100000);
+    expect(res.totalReceivedPaise).toBe(250000);
     expect(res.personalSpentPaise).toBe(30000);
     expect(res.friendPaidPaise).toBe(70000);
     expect(res.collectedInPeriodPaise).toBe(30000);

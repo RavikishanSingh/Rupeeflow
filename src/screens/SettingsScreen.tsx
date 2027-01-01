@@ -333,7 +333,7 @@ export function SettingsModal({
               <Chip label="Simulate Bank SMS ₹250" onPress={() => onSimulatePayment('bank_sms')} />
               <Chip label="Simulate BHIM ₹420" onPress={() => onSimulatePayment('bhim')} />
               <Chip label="Test duplicate dedup" onPress={() => onSimulatePayment('dup')} />
-              <Chip label="Test ignored credit" onPress={() => onSimulatePayment('credit')} />
+              <Chip label="Simulate received ₹500" onPress={() => onSimulatePayment('credit')} />
             </View>
             {diagnostics.length > 0 ? (
               <View style={{ marginTop: 6, gap: 4 }}>

@@ -345,6 +345,8 @@ function RupeeFlowShell({
       showToast('Ignored non-payment notification');
     } else if (!res.created) {
       showToast('Duplicate ignored automatically');
+    } else if (res.direction === 'income') {
+      showToast(`Captured received ${formatPaiseToINR(res.amountPaise ?? 0)}`);
     } else {
       showToast(`Captured ${res.sourceApp} ${formatPaiseToINR(res.amountPaise ?? 0)}`);
     }
@@ -539,6 +541,12 @@ function RupeeFlowShell({
         onLookupSmartHint={params => repo.getSmartHint(params)}
         onScanReceipt={async () => {
           await rupeeFlowNative.pickReceiptImage();
+        }}
+        onOpenFriendsRepayment={personId => {
+          setActiveTab('friends');
+          if (personId) {
+            setRepaymentCtx({ personId });
+          }
         }}
       />
 

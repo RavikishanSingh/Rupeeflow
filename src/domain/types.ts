@@ -325,6 +325,7 @@ export interface AnalysisSummary {
   homeFamilySpentPaise: number;
   friendPaidPaise: number;
   collectedInPeriodPaise: number;
+  totalReceivedPaise?: number;
   totalStillPendingPaise: number;
   previousPeriodSpentPaise: number | null;
   transactionCount: number;

@@ -16,7 +16,7 @@ import { useTheme } from '../theme/tokens';
 import { Receivable, SourceApp, Transaction } from '../domain/types';
 import { formatPaiseToINR, formatShortDate } from '../domain/money';
 
-type HistoryFilter = 'all' | 'friends' | 'home' | 'me' | 'drafts';
+type HistoryFilter = 'all' | 'friends' | 'home' | 'me' | 'received' | 'drafts';
 
 export function TransactionsScreen({
   transactions,
@@ -55,11 +55,13 @@ export function TransactionsScreen({
 
       const bens = t.beneficiaries ?? [];
       const isDraft = t.detectionStatus === 'detected_draft';
-      const isFriend = bens.some(b => b.beneficiaryType === 'person');
-      const isHomeOrFamily = bens.some(b => b.beneficiaryType === 'group');
-      const isMe = !isFriend && !isHomeOrFamily && !isDraft;
+      const isIncome = t.direction === 'income';
+      const isFriend = !isIncome && bens.some(b => b.beneficiaryType === 'person');
+      const isHomeOrFamily = !isIncome && bens.some(b => b.beneficiaryType === 'group');
+      const isMe = !isIncome && !isFriend && !isHomeOrFamily && !isDraft;
 
       if (filter === 'drafts' && !isDraft) return false;
+      if (filter === 'received' && !isIncome) return false;
       if (filter === 'friends' && !isFriend) return false;
       if (filter === 'home' && !isHomeOrFamily) return false;
       if (filter === 'me' && !isMe) return false;
@@ -135,6 +137,7 @@ export function TransactionsScreen({
             { key: 'friends', label: 'Friends' },
             { key: 'home', label: 'Home & Family' },
             { key: 'me', label: 'Myself' },
+            { key: 'received', label: 'Received' },
             { key: 'drafts', label: 'Drafts' },
           ] as Array<{ key: HistoryFilter; label: string }>
         ).map(k => (
@@ -175,10 +178,17 @@ export function TransactionsScreen({
         }
         renderItem={({ item: tx }) => {
           const isDraft = tx.detectionStatus === 'detected_draft';
+          const isIncome = tx.direction === 'income';
+          const isRefund = tx.direction === 'refund';
           const pendingAmt = pendingByTx.get(tx.id) ?? 0;
           const hadRepayable = (tx.repayableTotalPaise ?? 0) > 0;
-          const who =
-            (tx.beneficiaries ?? []).map(b => b.beneficiaryName ?? 'Myself').join(', ') || 'Myself';
+          const who = isIncome
+            ? (tx.beneficiaries?.[0]?.beneficiaryType === 'person'
+                ? `From ${tx.beneficiaries[0].beneficiaryName}`
+                : tx.merchant
+                  ? `From ${tx.merchant}`
+                  : 'Received • For me')
+            : (tx.beneficiaries ?? []).map(b => b.beneficiaryName ?? 'Myself').join(', ') || 'Myself';
 
           return (
             <GlassPressable
@@ -194,12 +204,16 @@ export function TransactionsScreen({
               <View
                 style={[
                   styles.iconBox,
-                  { backgroundColor: (tx.categoryColor ?? theme.primary) + '22' },
+                  {
+                    backgroundColor: isIncome
+                      ? theme.positiveBg
+                      : (tx.categoryColor ?? theme.primary) + '22',
+                  },
                 ]}>
                 <Icon
-                  name={isDraft ? 'sparkles' : tx.categoryIcon ?? 'tag'}
+                  name={isDraft ? 'sparkles' : isIncome ? 'check-circle' : tx.categoryIcon ?? 'tag'}
                   size={18}
-                  color={isDraft ? theme.warning : tx.categoryColor ?? theme.primary}
+                  color={isDraft ? theme.warning : isIncome ? theme.positive : tx.categoryColor ?? theme.primary}
                 />
               </View>
               <View style={styles.flex1}>
@@ -207,7 +221,11 @@ export function TransactionsScreen({
                   {tx.purpose}
                 </Text>
                 <Text style={[styles.rowSub, { color: theme.textSecondary }]} numberOfLines={1}>
-                  {isDraft ? 'Tap to confirm' : `${who} • ${formatShortDate(tx.transactionAt)}`}
+                  {isDraft
+                    ? isIncome
+                      ? 'Received — tap to confirm'
+                      : 'Tap to confirm'
+                    : `${who} • ${formatShortDate(tx.transactionAt)}`}
                 </Text>
                 <View style={styles.badgeRow}>
                   <SourceBadge source={tx.sourceApp} />
@@ -217,10 +235,17 @@ export function TransactionsScreen({
                 </View>
               </View>
               <View style={styles.alignEnd}>
-                <Text style={[styles.rowAmt, { color: theme.text }]}>
+                <Text
+                  style={[
+                    styles.rowAmt,
+                    { color: isIncome || isRefund ? theme.positive : theme.text },
+                  ]}>
+                  {isIncome || isRefund ? '+' : ''}
                   {formatPaiseToINR(tx.amountPaise)}
                 </Text>
-                {pendingAmt > 0 ? (
+                {isIncome ? (
+                  <Text style={[styles.repayText, { color: theme.positive }]}>Received</Text>
+                ) : pendingAmt > 0 ? (
                   <Text style={[styles.repayText, { color: theme.warning }]}>
                     Pending {formatPaiseToINR(pendingAmt)}
                   </Text>

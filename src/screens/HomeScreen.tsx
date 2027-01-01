@@ -15,6 +15,15 @@ import { formatPaiseToINR, formatShortDate } from '../domain/money';
 
 function forLabel(tx: Transaction): string {
   const first = tx.beneficiaries?.[0];
+  if (tx.direction === 'income') {
+    if (first && first.beneficiaryType === 'person' && first.beneficiaryName) {
+      return `From ${first.beneficiaryName}`;
+    }
+    if (first && first.beneficiaryType === 'group' && first.beneficiaryName) {
+      return `Received • ${first.beneficiaryName}`;
+    }
+    return tx.merchant ? `From ${tx.merchant}` : 'Received • For me';
+  }
   if (!first) return 'Myself';
   if (first.beneficiaryType === 'user') return 'Myself';
   return first.beneficiaryName ?? 'Friend';
@@ -233,10 +242,17 @@ export function HomeScreen({
                       {draft.purpose}
                     </Text>
                     <Text style={[styles.draftHint, { color: theme.textSecondary }]}>
-                      Tap to pick who it was for
+                      {draft.direction === 'income'
+                        ? 'Received — tap to save for you or pick sender'
+                        : 'Tap to pick who it was for'}
                     </Text>
                   </View>
-                  <Text style={[styles.draftAmt, { color: theme.text }]}>
+                  <Text
+                    style={[
+                      styles.draftAmt,
+                      { color: draft.direction === 'income' ? theme.positive : theme.text },
+                    ]}>
+                    {draft.direction === 'income' ? '+' : ''}
                     {formatPaiseToINR(draft.amountPaise)}
                   </Text>
                 </GlassPressable>
@@ -367,10 +383,22 @@ export function HomeScreen({
                     </View>
                   </View>
                   <View style={styles.alignEnd}>
-                    <Text style={[styles.rowAmt, { color: theme.text }]}>
+                    <Text
+                      style={[
+                        styles.rowAmt,
+                        {
+                          color:
+                            tx.direction === 'income' || tx.direction === 'refund'
+                              ? theme.positive
+                              : theme.text,
+                        },
+                      ]}>
+                      {tx.direction === 'income' || tx.direction === 'refund' ? '+' : ''}
                       {formatPaiseToINR(tx.amountPaise)}
                     </Text>
-                    {(tx.repayableTotalPaise ?? 0) > 0 ? (
+                    {tx.direction === 'income' ? (
+                      <Text style={[styles.repayHint, { color: theme.positive }]}>Received</Text>
+                    ) : (tx.repayableTotalPaise ?? 0) > 0 ? (
                       <Text style={[styles.repayHint, { color: theme.positive }]}>Owes you</Text>
                     ) : null}
                   </View>

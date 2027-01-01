@@ -171,7 +171,7 @@ describe('RupeeFlowRepository SQLite integration (PRD acceptance criteria)', () 
     expect(summary.pendingDraftCount).toBe(0);
 
     // 7. Linked refund reduces total spend without erasing original expense
-    await repo.recordRefund(txId, 20000, 'Restaurant discount');
+    await repo.recordRefund(txId, 20000, 'Restaurant discount', '2026-12-31T13:00:00.000Z');
     const summaryAfterRefund = await repo.getDashboardSummary('2026-12');
     expect(summaryAfterRefund.totalSpentPaise).toBe(130000);
 
@@ -295,5 +295,46 @@ describe('RupeeFlowRepository SQLite integration (PRD acceptance criteria)', () 
 
     const brandFallback = await repo.getSmartHint({ purpose: 'Rapido ride' });
     expect(brandFallback.categoryId).toBe('cat-travel');
+
+    // 11. Received money (income) creates 0 receivables, does not inflate spending, and drafts cleanly
+    const beforeRecSummary = await repo.getDashboardSummary('2026-12');
+    const beforeRecCount = (await repo.listReceivables()).length;
+    await repo.saveTransaction({
+      amountPaise: 90000,
+      direction: 'income',
+      categoryId: 'cat-other',
+      purpose: 'Received for me',
+      payerType: 'user',
+      payerPersonId: null,
+      paymentMethod: 'UPI',
+      sourceApp: 'GPay',
+      merchant: 'Aarav',
+      transactionAt: '2026-12-31T14:00:00.000Z',
+      splitMethod: 'full',
+      expectRepayment: true, // must still create 0 receivables for income!
+      participants: [
+        { key: `person:${aarav.id}`, beneficiaryType: 'person', personId: aarav.id, groupId: null, label: 'Aarav' },
+      ],
+    });
+    const afterRecSummary = await repo.getDashboardSummary('2026-12');
+    const afterRecCount = (await repo.listReceivables()).length;
+    expect(afterRecSummary.totalSpentPaise).toBe(beforeRecSummary.totalSpentPaise);
+    expect(afterRecCount).toBe(beforeRecCount);
+    const decAnalysis = await repo.getAnalysisSummary('monthly', new Date(2026, 11, 31));
+    expect(decAnalysis.totalReceivedPaise).toBe(90000);
+
+    const incomeDraft = await repo.createDetectedDraftFromParsed({
+      sourceApp: 'GPay',
+      direction: 'income',
+      amountPaise: 50000,
+      merchant: 'Aarav',
+      externalReference: '701234567899',
+      fingerprint: 'rf_income_draft_test',
+      eventAtIso: '2026-12-31T15:00:00.000Z',
+    });
+    expect(incomeDraft.created).toBe(true);
+    const loadedDraft = await repo.getTransactionById(incomeDraft.transactionId!);
+    expect(loadedDraft?.direction).toBe('income');
+    expect(loadedDraft?.purpose).toBe('Received from Aarav');
   });
 });

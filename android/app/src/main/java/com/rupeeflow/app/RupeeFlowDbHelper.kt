@@ -105,10 +105,12 @@ class RupeeFlowDbHelper private constructor(context: Context) :
 
       val txId = UUID.randomUUID().toString()
       val evtId = UUID.randomUUID().toString()
-      val purpose = if (!parsed.merchant.isNullOrBlank()) {
-        "Payment to ${parsed.merchant}"
-      } else {
-        "${parsed.sourceApp} payment"
+      val isIncome = parsed.direction == "income"
+      val purpose = when {
+        isIncome && !parsed.merchant.isNullOrBlank() -> "Received from ${parsed.merchant}"
+        isIncome -> "${parsed.sourceApp} received"
+        !parsed.merchant.isNullOrBlank() -> "Payment to ${parsed.merchant}"
+        else -> "${parsed.sourceApp} payment"
       }
 
       db.execSQL(
@@ -116,11 +118,12 @@ class RupeeFlowDbHelper private constructor(context: Context) :
            (id, owner_user_id, amount_paise, currency, direction, purpose, payer_type,
             payment_method, source_app, merchant, transaction_at, external_reference,
             detection_status, split_method, idempotency_key, created_at, updated_at)
-           VALUES (?, ?, ?, 'INR', 'expense', ?, 'user', 'UPI', ?, ?, ?, ?, 'detected_draft', 'none', ?, ?, ?)""",
+           VALUES (?, ?, ?, 'INR', ?, ?, 'user', 'UPI', ?, ?, ?, ?, 'detected_draft', 'none', ?, ?, ?)""",
         arrayOf<Any?>(
           txId,
           DEFAULT_USER_ID,
           parsed.amountPaise,
+          if (isIncome) "income" else "expense",
           purpose,
           parsed.sourceApp,
           parsed.merchant,
@@ -159,12 +162,14 @@ class RupeeFlowDbHelper private constructor(context: Context) :
   }
 
   /**
-   * Used by the optional floating overlay for 1-tap quick save (Me / Home / Family).
+   * Used by the optional floating overlay and notification actions for 1-tap quick save
+   * (Me / Home / Family) for both paid expenses and received money.
    */
   fun quickConfirmDraft(
     transactionId: String,
     categoryId: String,
     attribution: String, // "me" | "home" | "family"
+    directionOverride: String? = null, // "expense" | "income" | null
   ): Boolean {
     val db = writableDatabase
     val now = nowIso()
@@ -173,21 +178,27 @@ class RupeeFlowDbHelper private constructor(context: Context) :
       var amountPaise = 0L
       var sourceApp = "GPay"
       var purpose = "UPI Payment"
+      var currentDirection = "expense"
       db.rawQuery(
-        "SELECT amount_paise, source_app, purpose FROM transactions WHERE id = ? LIMIT 1",
+        "SELECT amount_paise, source_app, purpose, direction FROM transactions WHERE id = ? LIMIT 1",
         arrayOf(transactionId),
       ).use { c ->
         if (!c.moveToFirst()) return false
         amountPaise = c.getLong(0)
         sourceApp = c.getString(1) ?: "GPay"
         purpose = c.getString(2) ?: "UPI Payment"
+        currentDirection = c.getString(3) ?: "expense"
+      }
+      val finalDirection = when (directionOverride) {
+        "income", "expense" -> directionOverride
+        else -> currentDirection
       }
 
       db.execSQL(
         """UPDATE transactions
-           SET category_id = ?, detection_status = 'confirmed', split_method = 'full', updated_at = ?
+           SET category_id = ?, direction = ?, detection_status = 'confirmed', split_method = 'full', updated_at = ?
            WHERE id = ?""",
-        arrayOf(categoryId, now, transactionId),
+        arrayOf(categoryId, finalDirection, now, transactionId),
       )
       db.execSQL("DELETE FROM transaction_beneficiaries WHERE transaction_id = ?", arrayOf(transactionId))
 

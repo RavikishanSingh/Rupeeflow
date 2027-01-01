@@ -176,6 +176,9 @@ export function buildAnalysisSummary(params: {
   const periodRefunds = confirmed
     .filter(t => t.direction === 'refund' && inWindow(t.transactionAt, win.start, win.end))
     .reduce((sum, t) => sum + t.amountPaise, 0);
+  const totalReceivedPaise = confirmed
+    .filter(t => t.direction === 'income' && inWindow(t.transactionAt, win.start, win.end))
+    .reduce((sum, t) => sum + t.amountPaise, 0);
 
   let grossSpentPaise = 0;
   let personalSpentPaise = 0;
@@ -278,6 +281,7 @@ export function buildAnalysisSummary(params: {
     homeFamilySpentPaise,
     friendPaidPaise,
     collectedInPeriodPaise,
+    totalReceivedPaise,
     totalStillPendingPaise,
     previousPeriodSpentPaise,
     transactionCount,

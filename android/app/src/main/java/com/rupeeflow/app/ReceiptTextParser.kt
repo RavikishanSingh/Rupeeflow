@@ -61,11 +61,15 @@ object ReceiptTextParser {
   )
 
   private val PAID_TO_INLINE_PATTERN = Pattern.compile(
-    "\\b(?:paid\\s+to|sent\\s+to|money\\s+sent\\s+to|transferred\\s+to|transfer\\s+to|trf\\s+to|payment\\s+to|you\\s+paid|banking\\s*name|received\\s+from|to)\\s*:?\\s+(?:vpa\\s+)?([A-Za-z0-9 &.'@_-]{2,48}?)(?:\\s+(?:on|via|using|ref|utr|upi|from|completed|successful|at|₹|rs\\.?|inr|\\?|¥|€)|[.,;\\n]|$)",
+    "\\b(?:paid\\s+to|sent\\s+to|money\\s+sent\\s+to|transferred\\s+to|transfer\\s+to|trf\\s+to|payment\\s+to|you\\s+paid|banking\\s*name|received\\s+from|credited\\s+from|trf\\s+from|sent\\s+by|paid\\s+by|to)\\s*:?\\s+(?:vpa\\s+)?([A-Za-z0-9 &.'@_-]{2,48}?)(?:\\s+(?:on|via|using|ref|utr|upi|from|completed|successful|at|₹|rs\\.?|inr|\\?|¥|€)|[.,;\\n]|$)",
+    Pattern.CASE_INSENSITIVE,
+  )
+  private val PAID_YOU_INLINE_PATTERN = Pattern.compile(
+    "^\\s*([A-Za-z][A-Za-z0-9 &.'_-]{1,42}?)\\s+(?:paid|sent)\\s+you\\b",
     Pattern.CASE_INSENSITIVE,
   )
   private val PAID_TO_HEADER_PATTERN = Pattern.compile(
-    "^\\s*(?:paid\\s+to|sent\\s+to|money\\s+sent\\s+to|transferred\\s+to|to|beneficiary|payee|merchant|banking\\s*name|received\\s+from)\\s*:?\\s*$",
+    "^\\s*(?:paid\\s+to|sent\\s+to|money\\s+sent\\s+to|transferred\\s+to|to|beneficiary|payee|merchant|banking\\s*name|received\\s+from|from|sender|paid\\s+by|sent\\s+by)\\s*:?\\s*$",
     Pattern.CASE_INSENSITIVE,
   )
   private val NOTE_INLINE_PATTERN = Pattern.compile(
@@ -197,10 +201,12 @@ object ReceiptTextParser {
 
   private fun detectPaymentStatus(fullText: String): String {
     val lower = fullText.lowercase(Locale.US)
+    val isExplicitOutgoing = Regex("\\b(debited|withdrawn|you paid|upi/dr|spent)\\b").containsMatchIn(lower) &&
+      !Regex("\\b(credited to your|received from|paid you|sent you|money received|payment received)\\b").containsMatchIn(lower)
     return when {
       Regex("\\b(payment failed|transaction failed|declined|failed|unsuccessful)\\b").containsMatchIn(lower) -> "failed"
       Regex("\\b(payment pending|transaction pending|processing|awaiting|in progress)\\b").containsMatchIn(lower) -> "pending"
-      Regex("\\b(received from|credited to your|you received|money received|payment received)\\b").containsMatchIn(lower) -> "received"
+      !isExplicitOutgoing && Regex("\\b(received from|credited to your|credited by|has been credited|is credited|you received|money received|payment received|paid you|sent you|deposited to|refund received|refund processed|upi/cr)\\b").containsMatchIn(lower) -> "received"
       Regex("\\b(completed|successful|paid successfully|money sent|debited|paid to|sent to|transferred)\\b").containsMatchIn(lower) -> "success"
       else -> "unknown"
     }
@@ -343,8 +349,13 @@ object ReceiptTextParser {
         if (isLikelyMerchant(candidate)) return candidate
       }
     }
-    // 2. Per-line inline ("Paid to: XYZ", "To: XYZ", "Banking name: XYZ", "You paid XYZ")
+    // 2. Per-line inline ("Rahul paid you", "Paid to: XYZ", "To: XYZ", "Banking name: XYZ", "You paid XYZ")
     for (line in lines) {
+      val pm = PAID_YOU_INLINE_PATTERN.matcher(line)
+      if (pm.find()) {
+        val cleaned = (pm.group(1) ?: "").trim().trimEnd('-', '/', '.', ':')
+        if (isLikelyMerchant(cleaned)) return cleaned
+      }
       val im = PAID_TO_INLINE_PATTERN.matcher(line)
       if (im.find()) {
         val cleaned = (im.group(1) ?: "").trim().trimEnd('-', '/', '.', ':')

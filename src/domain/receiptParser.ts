@@ -30,7 +30,8 @@ const REF_HEADER_REGEX =
   /\b(upi\s*transaction\s*id|google\s*transaction\s*id|phonepe\s*transaction\s*id|paytm\s*(?:order|ref|txn)\s*id|ref(?:erence)?\s*(?:no|id)|utr|rrn|order\s*id|transaction\s*id|txn\s*id)\b/i;
 
 const PAID_TO_INLINE_REGEX =
-  /\b(?:paid\s+to|sent\s+to|money\s+sent\s+to|transferred\s+to|transfer\s+to|trf\s+to|payment\s+to|you\s+paid|banking\s*name|received\s+from|to)\s*:?\s+(?:vpa\s+)?([A-Za-z0-9 &.'@_-]{2,48}?)(?:\s+(?:on|via|using|ref|utr|upi|from|completed|successful|at|₹|rs\.?|inr|\?|¥|€)|[.,;\n]|$)/i;
+  /\b(?:paid\s+to|sent\s+to|money\s+sent\s+to|transferred\s+to|transfer\s+to|trf\s+to|payment\s+to|you\s+paid|banking\s*name|received\s+from|credited\s+from|trf\s+from|sent\s+by|paid\s+by|to)\s*:?\s+(?:vpa\s+)?([A-Za-z0-9 &.'@_-]{2,48}?)(?:\s+(?:on|via|using|ref|utr|upi|from|completed|successful|at|₹|rs\.?|inr|\?|¥|€)|[.,;\n]|$)/i;
+const PAID_YOU_INLINE_REGEX = /^\s*([A-Za-z][A-Za-z0-9 &.'_-]{1,42}?)\s+(?:paid|sent)\s+you\b/i;
 
 const NOTE_INLINE_REGEX = /^\s*(?:note|message|remark|remarks|memo|description|comment|for)\s*[:=-]\s*(.{2,48})$/i;
 
@@ -112,9 +113,17 @@ export function detectSourceAppFromText(rawText: string, upiId?: string | null):
 
 function detectPaymentStatus(fullText: string): ReceiptPaymentStatus {
   const lower = fullText.toLowerCase();
+  const isExplicitOutgoing =
+    /\b(debited|withdrawn|you paid|upi\/dr|spent)\b/.test(lower) &&
+    !/\b(credited to your|received from|paid you|sent you|money received|payment received)\b/.test(lower);
   if (/\b(payment failed|transaction failed|declined|failed|unsuccessful)\b/.test(lower)) return 'failed';
   if (/\b(payment pending|transaction pending|processing|awaiting|in progress)\b/.test(lower)) return 'pending';
-  if (/\b(received from|credited to your|you received|money received|payment received)\b/.test(lower)) return 'received';
+  if (
+    !isExplicitOutgoing &&
+    /\b(received from|credited to your|credited by|has been credited|is credited|you received|money received|payment received|paid you|sent you|deposited to|refund received|refund processed|upi\/cr)\b/.test(lower)
+  ) {
+    return 'received';
+  }
   if (/\b(completed|successful|paid successfully|money sent|debited|paid to|sent to|transferred)\b/.test(lower)) return 'success';
   return 'unknown';
 }
@@ -169,12 +178,17 @@ function extractAmountPaise(lines: string[], fullText: string): number | null {
 
 function extractMerchant(lines: string[], fullText: string): string | null {
   for (let i = 0; i < lines.length - 1; i++) {
-    if (/^\s*(?:paid\s+to|sent\s+to|money\s+sent\s+to|transferred\s+to|to|beneficiary|payee|merchant|banking\s*name|received\s+from)\s*:?\s*$/i.test(lines[i])) {
+    if (/^\s*(?:paid\s+to|sent\s+to|money\s+sent\s+to|transferred\s+to|to|beneficiary|payee|merchant|banking\s*name|received\s+from|from|sender|paid\s+by|sent\s+by)\s*:?\s*$/i.test(lines[i])) {
       const candidate = lines[i + 1].trim().replace(/^vpa\s+/i, '');
       if (isLikelyMerchant(candidate)) return candidate;
     }
   }
   for (const line of lines) {
+    const paidYou = PAID_YOU_INLINE_REGEX.exec(line);
+    if (paidYou && paidYou[1]) {
+      const cleaned = paidYou[1].trim().replace(/[-/.:]+$/, '');
+      if (isLikelyMerchant(cleaned)) return cleaned;
+    }
     const inline = PAID_TO_INLINE_REGEX.exec(line);
     if (inline && inline[1]) {
       const cleaned = inline[1].trim().replace(/[-/.:]+$/, '');

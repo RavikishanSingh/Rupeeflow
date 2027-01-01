@@ -30,6 +30,7 @@ class PaymentOverlayService : Service() {
 
   private var selectedCategoryId = "cat-food"
   private var selectedAttribution = "me"
+  private var selectedDirection = "expense"
 
   override fun onBind(intent: Intent?): IBinder? = null
 
@@ -50,10 +51,11 @@ class PaymentOverlayService : Service() {
     val amountPaise = intent.getLongExtra(EXTRA_AMOUNT_PAISE, 0L)
     val sourceApp = intent.getStringExtra(EXTRA_SOURCE_APP) ?: "UPI"
     val merchant = intent.getStringExtra(EXTRA_MERCHANT) ?: ""
+    val direction = intent.getStringExtra(EXTRA_DIRECTION) ?: "expense"
 
     Handler(Looper.getMainLooper()).post {
       removeOverlay()
-      showOverlayCard(txId, amountPaise, sourceApp, merchant)
+      showOverlayCard(txId, amountPaise, sourceApp, merchant, direction)
     }
     return START_NOT_STICKY
   }
@@ -74,8 +76,17 @@ class PaymentOverlayService : Service() {
     }
   }
 
-  private fun showOverlayCard(txId: String, amountPaise: Long, sourceApp: String, merchant: String) {
+  private fun showOverlayCard(
+    txId: String,
+    amountPaise: Long,
+    sourceApp: String,
+    merchant: String,
+    initialDirection: String,
+  ) {
     windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+    selectedDirection = if (initialDirection == "income") "income" else "expense"
+    selectedCategoryId = if (selectedDirection == "income") "cat-other" else "cat-food"
+    selectedAttribution = "me"
 
     val card = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
@@ -111,10 +122,37 @@ class PaymentOverlayService : Service() {
     header.addView(closeBtn)
     card.addView(header)
 
-    // Title
+    // Paid / Received switcher so any received money can always be saved as "For Me"
+    val modeRow = LinearLayout(this).apply {
+      orientation = LinearLayout.HORIZONTAL
+      setPadding(0, dp(10), 0, 0)
+    }
+    val paidModeBtn = TextView(this).apply {
+      text = "Paid"
+      textSize = 12f
+      gravity = Gravity.CENTER
+      setTypeface(null, Typeface.BOLD)
+      setPadding(dp(8), dp(6), dp(8), dp(6))
+    }
+    val receivedModeBtn = TextView(this).apply {
+      text = "Received (For Me)"
+      textSize = 12f
+      gravity = Gravity.CENTER
+      setTypeface(null, Typeface.BOLD)
+      setPadding(dp(8), dp(6), dp(8), dp(6))
+    }
+    modeRow.addView(paidModeBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+    modeRow.addView(
+      receivedModeBtn,
+      LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.25f).apply {
+        leftMargin = dp(6)
+      },
+    )
+    card.addView(modeRow)
+
+    // Title & Subtitle
     val amountText = RupeeFlowDbHelper.formatPaise(amountPaise)
     val title = TextView(this).apply {
-      text = "Payment $amountText detected"
       setTextColor(Color.parseColor("#1E2421"))
       textSize = 20f
       setTypeface(null, Typeface.BOLD)
@@ -123,89 +161,124 @@ class PaymentOverlayService : Service() {
     card.addView(title)
 
     val subtitle = TextView(this).apply {
-      text = if (merchant.isNotBlank()) "To $merchant — what was it for?" else "What was it for?"
       setTextColor(Color.parseColor("#5C6660"))
       textSize = 13f
       setPadding(0, 0, 0, dp(10))
     }
     card.addView(subtitle)
 
-    // Quick category chips
-    val catChips = listOf(
-      "cat-food" to "Food",
-      "cat-groceries" to "Groceries",
-      "cat-travel" to "Travel",
-      "cat-household" to "Home",
-    )
+    // Dynamic quick category chips
     val catRow = LinearLayout(this).apply {
       orientation = LinearLayout.HORIZONTAL
       setPadding(0, 0, 0, dp(8))
     }
-    val catViews = mutableMapOf<String, TextView>()
-    fun refreshCatChips() {
-      catViews.forEach { (id, tv) ->
-        val active = id == selectedCategoryId
-        tv.background = roundedBg(if (active) "#1B4332" else "#FFFFFF", 14, if (active) "#1B4332" else "#D9D6CC")
-        tv.setTextColor(Color.parseColor(if (active) "#FFFFFF" else "#1E2421"))
-      }
-    }
-    catChips.forEachIndexed { idx, (id, label) ->
-      val tv = TextView(this).apply {
-        text = label
-        textSize = 12f
-        gravity = Gravity.CENTER
-        setTypeface(null, Typeface.BOLD)
-        setPadding(dp(8), dp(7), dp(8), dp(7))
-        setOnClickListener {
-          selectedCategoryId = id
-          refreshCatChips()
-        }
-      }
-      catViews[id] = tv
-      val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-      if (idx > 0) lp.leftMargin = dp(6)
-      catRow.addView(tv, lp)
-    }
-    refreshCatChips()
     card.addView(catRow)
 
-    // Quick attribution chips
-    val attrChips = listOf(
-      "me" to "Me",
-      "home" to "Home",
-      "family" to "Family",
-    )
+    // Dynamic quick attribution chips
     val attrRow = LinearLayout(this).apply {
       orientation = LinearLayout.HORIZONTAL
       setPadding(0, 0, 0, dp(12))
     }
-    val attrViews = mutableMapOf<String, TextView>()
-    fun refreshAttrChips() {
-      attrViews.forEach { (key, tv) ->
-        val active = key == selectedAttribution
-        tv.background = roundedBg(if (active) "#2D6A4F" else "#FFFFFF", 14, if (active) "#2D6A4F" else "#D9D6CC")
-        tv.setTextColor(Color.parseColor(if (active) "#FFFFFF" else "#1E2421"))
+    card.addView(attrRow)
+
+    lateinit var middleBtn: TextView
+
+    fun renderModeContent() {
+      val isIncome = selectedDirection == "income"
+      paidModeBtn.background = roundedBg(if (!isIncome) "#1B4332" else "#FFFFFF", 12, if (!isIncome) "#1B4332" else "#D9D6CC")
+      paidModeBtn.setTextColor(Color.parseColor(if (!isIncome) "#FFFFFF" else "#1E2421"))
+      receivedModeBtn.background = roundedBg(if (isIncome) "#15803D" else "#FFFFFF", 12, if (isIncome) "#15803D" else "#D9D6CC")
+      receivedModeBtn.setTextColor(Color.parseColor(if (isIncome) "#FFFFFF" else "#1E2421"))
+
+      title.text = if (isIncome) "$amountText received" else "Payment $amountText detected"
+      subtitle.text = if (isIncome) {
+        if (merchant.isNotBlank()) "From $merchant — is this for you?" else "Who sent this & what was it for?"
+      } else {
+        if (merchant.isNotBlank()) "To $merchant — what was it for?" else "What was it for?"
       }
-    }
-    attrChips.forEachIndexed { idx, (key, label) ->
-      val tv = TextView(this).apply {
-        text = label
-        textSize = 12f
-        gravity = Gravity.CENTER
-        setTypeface(null, Typeface.BOLD)
-        setPadding(dp(10), dp(7), dp(10), dp(7))
-        setOnClickListener {
-          selectedAttribution = key
-          refreshAttrChips()
+
+      val catChips = if (isIncome) {
+        listOf(
+          "cat-other" to "For Me",
+          "cat-gifts" to "Gift",
+          "cat-transfers" to "Return",
+          "cat-household" to "Home",
+        )
+      } else {
+        listOf(
+          "cat-food" to "Food",
+          "cat-groceries" to "Groceries",
+          "cat-travel" to "Travel",
+          "cat-household" to "Home",
+        )
+      }
+      if (catChips.none { it.first == selectedCategoryId }) {
+        selectedCategoryId = catChips.first().first
+      }
+
+      catRow.removeAllViews()
+      val catViews = mutableMapOf<String, TextView>()
+      fun refreshCatChips() {
+        catViews.forEach { (id, tv) ->
+          val active = id == selectedCategoryId
+          tv.background = roundedBg(if (active) "#1B4332" else "#FFFFFF", 14, if (active) "#1B4332" else "#D9D6CC")
+          tv.setTextColor(Color.parseColor(if (active) "#FFFFFF" else "#1E2421"))
         }
       }
-      attrViews[key] = tv
-      val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-      if (idx > 0) lp.leftMargin = dp(6)
-      attrRow.addView(tv, lp)
+      catChips.forEachIndexed { idx, (id, label) ->
+        val tv = TextView(this).apply {
+          text = label
+          textSize = 12f
+          gravity = Gravity.CENTER
+          setTypeface(null, Typeface.BOLD)
+          setPadding(dp(8), dp(7), dp(8), dp(7))
+          setOnClickListener {
+            selectedCategoryId = id
+            refreshCatChips()
+          }
+        }
+        catViews[id] = tv
+        val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        if (idx > 0) lp.leftMargin = dp(6)
+        catRow.addView(tv, lp)
+      }
+      refreshCatChips()
+
+      val attrChips = if (isIncome) {
+        listOf("me" to "For Me", "home" to "Home", "family" to "Family")
+      } else {
+        listOf("me" to "Me", "home" to "Home", "family" to "Family")
+      }
+      attrRow.removeAllViews()
+      val attrViews = mutableMapOf<String, TextView>()
+      fun refreshAttrChips() {
+        attrViews.forEach { (key, tv) ->
+          val active = key == selectedAttribution
+          tv.background = roundedBg(if (active) "#2D6A4F" else "#FFFFFF", 14, if (active) "#2D6A4F" else "#D9D6CC")
+          tv.setTextColor(Color.parseColor(if (active) "#FFFFFF" else "#1E2421"))
+        }
+      }
+      attrChips.forEachIndexed { idx, (key, label) ->
+        val tv = TextView(this).apply {
+          text = label
+          textSize = 12f
+          gravity = Gravity.CENTER
+          setTypeface(null, Typeface.BOLD)
+          setPadding(dp(10), dp(7), dp(10), dp(7))
+          setOnClickListener {
+            selectedAttribution = key
+            refreshAttrChips()
+          }
+        }
+        attrViews[key] = tv
+        val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        if (idx > 0) lp.leftMargin = dp(6)
+        attrRow.addView(tv, lp)
+      }
+      refreshAttrChips()
+
+      middleBtn.text = if (isIncome) "Details" else "For Friend"
     }
-    refreshAttrChips()
-    card.addView(attrRow)
 
     // Action row
     val actionRow = LinearLayout(this).apply {
@@ -222,12 +295,13 @@ class PaymentOverlayService : Service() {
       setOnClickListener {
         RupeeFlowDbHelper.getInstance(applicationContext).dismissDraft(txId)
         RupeeFlowNotificationListener.cancelDraftNotification(applicationContext, txId)
+        RupeeFlowWidgetProvider.refreshAll(applicationContext)
         RupeeFlowNativeModule.emitDataChanged()
         removeOverlay()
         stopSelf()
       }
     }
-    val splitBtn = TextView(this).apply {
+    middleBtn = TextView(this).apply {
       text = "For Friend"
       gravity = Gravity.CENTER
       textSize = 13f
@@ -256,18 +330,30 @@ class PaymentOverlayService : Service() {
       setPadding(dp(12), dp(10), dp(12), dp(10))
       setOnClickListener {
         RupeeFlowDbHelper.getInstance(applicationContext)
-          .quickConfirmDraft(txId, selectedCategoryId, selectedAttribution)
+          .quickConfirmDraft(txId, selectedCategoryId, selectedAttribution, selectedDirection)
         RupeeFlowNotificationListener.cancelDraftNotification(applicationContext, txId)
+        RupeeFlowWidgetProvider.refreshAll(applicationContext)
         RupeeFlowNativeModule.emitDataChanged()
         removeOverlay()
         stopSelf()
       }
     }
+    paidModeBtn.setOnClickListener {
+      selectedDirection = "expense"
+      renderModeContent()
+    }
+    receivedModeBtn.setOnClickListener {
+      selectedDirection = "income"
+      selectedAttribution = "me"
+      renderModeContent()
+    }
+    renderModeContent()
+
     val lp1 = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.9f)
     val lp2 = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.3f).apply { leftMargin = dp(8) }
     val lp3 = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.9f).apply { leftMargin = dp(8) }
     actionRow.addView(dismissBtn, lp1)
-    actionRow.addView(splitBtn, lp2)
+    actionRow.addView(middleBtn, lp2)
     actionRow.addView(saveBtn, lp3)
     card.addView(actionRow)
 
@@ -313,5 +399,6 @@ class PaymentOverlayService : Service() {
     const val EXTRA_AMOUNT_PAISE = "amount_paise"
     const val EXTRA_SOURCE_APP = "source_app"
     const val EXTRA_MERCHANT = "merchant"
+    const val EXTRA_DIRECTION = "direction"
   }
 }

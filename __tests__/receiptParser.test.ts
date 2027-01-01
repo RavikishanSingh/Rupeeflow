@@ -124,6 +124,15 @@ describe('multi-app shared receipt parser', () => {
     );
     expect(received.paymentStatus).toBe('received');
     expect(received.amountPaise).toBe(50000);
+    expect(received.merchant).toBe('Rahul');
+
+    const paidYou = parseSharedReceiptText(
+      'Aarav Gupta paid you\n₹1,200\nCompleted\nUPI Ref No 912345678901',
+      true,
+    );
+    expect(paidYou.paymentStatus).toBe('received');
+    expect(paidYou.amountPaise).toBe(120000);
+    expect(paidYou.merchant).toBe('Aarav Gupta');
   });
 
   test('parses shared bank SMS text with bare amount', () => {

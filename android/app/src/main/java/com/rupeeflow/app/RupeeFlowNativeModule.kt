@@ -334,6 +334,7 @@ class RupeeFlowNativeModule(reactContext: ReactApplicationContext) :
         putBoolean("parsed", true)
         putBoolean("created", txId != null)
         putString("sourceApp", parsed.sourceApp)
+        putString("direction", parsed.direction)
         putDouble("amountPaise", parsed.amountPaise.toDouble())
         if (parsed.merchant != null) putString("merchant", parsed.merchant) else putNull("merchant")
         if (txId != null) putString("transactionId", txId) else putNull("transactionId")
