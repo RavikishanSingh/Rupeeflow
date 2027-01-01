@@ -27,12 +27,47 @@ A fast, calm, **100% offline** Android expense tracker &amp; friend repayment le
 
 ## Download Android APK
 
-> Standalone offline **release** build (`arm64-v8a`, `34.2 MB`, Android 10–16 — no server, USB, or Metro required).
+<div align="center">
 
-1. Click **[Download RupeeFlow.apk (Direct Download)](https://raw.githubusercontent.com/RavikishanSingh/Rupeeflow/main/apk/RupeeFlow.apk)** *(or browse [`apk/RupeeFlow.apk`](apk/RupeeFlow.apk) in this repo)*.
-2. On your Android phone, tap the downloaded **`RupeeFlow.apk`** file.
-3. If prompted, allow **Install unknown apps** for your browser / Files app once, then tap **Install**.
-4. Launch **RupeeFlow** and complete the quick setup below.
+<table>
+<tr>
+<td align="center" width="760">
+
+<h3>Get RupeeFlow for Android</h3>
+
+<p>Standalone, 100% offline release APK — no server, USB cable, Metro, or sign-up required.</p>
+
+<a href="https://raw.githubusercontent.com/RavikishanSingh/Rupeeflow/main/apk/RupeeFlow.apk">
+  <img src="https://img.shields.io/badge/⬇%20%20DOWNLOAD%20RUPEEFLOW.APK-34.2%20MB%20%E2%80%A2%20DIRECT%20DOWNLOAD-144231?style=for-the-badge&logo=android&logoColor=white" alt="Download RupeeFlow.apk" height="44" />
+</a>
+&nbsp;&nbsp;
+<a href="apk/RupeeFlow.apk">
+  <img src="https://img.shields.io/badge/View%20File-apk%2FRupeeFlow.apk-0E6B46?style=for-the-badge&logo=github&logoColor=white" alt="Browse apk/RupeeFlow.apk" height="44" />
+</a>
+
+<br/><br/>
+
+| Version | Size | Architecture | Compatibility | Mode |
+| :---: | :---: | :---: | :---: | :---: |
+| `v1.0` Release | `34.2 MB` | `arm64-v8a` | Android `10–16` | `100% Offline` |
+
+</td>
+</tr>
+</table>
+
+</div>
+
+### Quick Install (4 Steps)
+
+| Step | Action |
+| :---: | :--- |
+| **1** | Tap the **Download RupeeFlow.apk** button above to save it straight to your phone. |
+| **2** | Open the downloaded **`RupeeFlow.apk`** from your browser downloads or **Files / My Files** app. |
+| **3** | If Android asks, enable **Install unknown apps** once for that browser/Files app, then tap **Install**. |
+| **4** | Open **RupeeFlow** and follow [How to Set Up](#how-to-set-up-first-launch-on-phone) below. |
+
+> [!TIP]
+> **Already installed an earlier build?** This release APK uses the same signing key, so it installs cleanly right over your existing app without deleting your saved payments or friends.
 
 ---
 
