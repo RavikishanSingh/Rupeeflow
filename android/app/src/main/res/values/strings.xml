@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">RupeeFlow</string>
+    <string name="widget_desc">Shows pending friend repayments with a 1-tap Add button.</string>
+    <string name="shortcut_add_short">Add payment</string>
+    <string name="shortcut_add_long">Log a new payment</string>
+    <string name="shortcut_friends_short">Friends</string>
+    <string name="shortcut_friends_long">See who owes you</string>
+    <string name="tile_label">RupeeFlow</string>
+</resources>

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="quick_add"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_add"
+        android:shortcutShortLabel="@string/shortcut_add_short"
+        android:shortcutLongLabel="@string/shortcut_add_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.rupeeflow.app"
+            android:targetClass="com.rupeeflow.app.MainActivity">
+            <extra
+                android:name="rupeeflow_action_type"
+                android:value="quick_add" />
+            <extra
+                android:name="rupeeflow_action_id"
+                android:value="shortcut_add" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="open_friends"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_friends"
+        android:shortcutShortLabel="@string/shortcut_friends_short"
+        android:shortcutLongLabel="@string/shortcut_friends_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.rupeeflow.app"
+            android:targetClass="com.rupeeflow.app.MainActivity">
+            <extra
+                android:name="rupeeflow_action_type"
+                android:value="open_friends" />
+            <extra
+                android:name="rupeeflow_action_id"
+                android:value="shortcut_friends" />
+        </intent>
+    </shortcut>
+</shortcuts>
