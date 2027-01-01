@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   Alert,
+  Linking,
   Modal,
   ScrollView,
   StyleSheet,
@@ -492,6 +493,28 @@ export function SettingsModal({
             RupeeFlow v1.0 • Local-first SQLite storage • No bank passwords, UPI PINs, or SMS
             permissions requested.
           </Text>
+
+          <GlassPressable
+            scaleTo={0.97}
+            onPress={() => {
+              Linking.openURL('https://portfolio-ravik.netlify.app/').catch(() => {});
+            }}
+            style={styles.creditWrap}>
+            <Card style={styles.creditCard}>
+              <View style={[styles.creditBadge, { backgroundColor: theme.primarySoft }]}>
+                <Text style={[styles.creditBadgeText, { color: theme.primary }]}>RS</Text>
+              </View>
+              <View style={styles.flex1}>
+                <Text style={[styles.creditTitle, { color: theme.text }]}>
+                  Built by Ravikishan Singh
+                </Text>
+                <Text style={[styles.creditSub, { color: theme.primary }]}>
+                  portfolio-ravik.netlify.app
+                </Text>
+              </View>
+              <Icon name="chevron-right" size={18} color={theme.primary} />
+            </Card>
+          </GlassPressable>
         </ScrollView>
       </View>
       </GlassBackground>
@@ -655,6 +678,36 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     lineHeight: 17,
     marginTop: 8,
-    marginBottom: 20,
+    marginBottom: 12,
+  },
+  creditWrap: {
+    marginBottom: 22,
+  },
+  creditCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
+  },
+  creditBadge: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  creditBadgeText: {
+    fontSize: 14,
+    fontWeight: '900',
+    letterSpacing: 0.4,
+  },
+  creditTitle: {
+    fontSize: 13.5,
+    fontWeight: '800',
+  },
+  creditSub: {
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 2,
   },
 });

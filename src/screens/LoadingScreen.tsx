@@ -204,6 +204,19 @@ export function LoadingScreen({
             </View>
           )}
         </Animated.View>
+
+        <Animated.View
+          style={[
+            styles.creditFooter,
+            { opacity: textOpacity, bottom: Math.max(24, insets.bottom + 16) },
+          ]}>
+          <Text style={[styles.creditText, { color: theme.textMuted }]}>
+            Built by{' '}
+            <Text style={[styles.creditName, { color: theme.textSecondary }]}>
+              Ravikishan Singh
+            </Text>
+          </Text>
+        </Animated.View>
       </View>
     </GlassBackground>
   );
@@ -268,5 +281,18 @@ const styles = StyleSheet.create({
     width: 58,
     height: 5,
     borderRadius: 999,
+  },
+  creditFooter: {
+    position: 'absolute',
+    left: 24,
+    right: 24,
+    alignItems: 'center',
+  },
+  creditText: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  creditName: {
+    fontWeight: '700',
   },
 });

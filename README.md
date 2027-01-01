@@ -77,6 +77,17 @@
 <!-- ═══════════════ BUILD TERMINAL & BRAND FOOTER ═══════════════ -->
 <img src="docs/assets/build-footer.png" alt="Build RupeeFlow from Source — Your money, accounted for." width="100%" />
 
+<br/><br/>
+
+<p align="center">
+  <a href="https://portfolio-ravik.netlify.app/">
+    <img src="https://img.shields.io/badge/Built_by-Ravikishan_Singh-124533?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Built by Ravikishan Singh" />
+  </a>
+</p>
+<p align="center">
+  Built by <a href="https://portfolio-ravik.netlify.app/"><b>Ravikishan Singh</b></a> &middot; <a href="https://portfolio-ravik.netlify.app/">https://portfolio-ravik.netlify.app/</a>
+</p>
+
 <br/>
 
 <details>
@@ -89,7 +100,7 @@ git clone https://github.com/RavikishanSingh/Rupeeflow.git
 cd Rupeeflow
 npm install
 
-# Type-check, test (9 suites / 39 tests), and lint
+# Type-check, test (9 suites / 40 tests), and lint
 npx tsc --noEmit
 npm test -- --watchAll=false
 npx eslint App.tsx src __tests__ --quiet
